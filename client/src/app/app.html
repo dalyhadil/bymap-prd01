@@ -1,0 +1,178 @@
+<div class="login-page" *ngIf="!loggedIn">
+  <div class="login-card">
+    <h1>ByMap</h1>
+    <p>Moderation Console</p>
+    <form (ngSubmit)="login()">
+      <label>Email</label>
+      <input type="email" [(ngModel)]="email" name="email" required>
+      <label>Password</label>
+      <input type="password" [(ngModel)]="password" name="password" required>
+      <button type="submit">Sign in</button>
+    </form>
+    <p class="error" *ngIf="error">{{ error }}</p>
+  </div>
+</div>
+
+<div class="dashboard" *ngIf="loggedIn">
+  <aside class="sidebar">
+    <h2>ByMap</h2>
+    <p class="subtitle">Moderation Console</p>
+    <button (click)="showReports()">Reports</button>
+    <button *ngIf="isAdmin" (click)="showAudit()">Audit Log</button>
+    <button class="logout" (click)="logout()">Logout</button>
+  </aside>
+
+  <main class="content">
+    <header class="topbar">
+      <div>
+        <h1 *ngIf="activePage === 'reports'">Moderation Queue</h1>
+        <h1 *ngIf="activePage === 'detail'">Report Details</h1>
+        <h1 *ngIf="activePage === 'audit'">Audit Log</h1>
+        <p>Review and manage community reports</p>
+      </div>
+      <span class="role">{{ isAdmin ? 'ADMIN' : 'MODERATOR' }}</span>
+    </header>
+
+    <p class="success" *ngIf="message">{{ message }}</p>
+    <p class="error" *ngIf="error">{{ error }}</p>
+
+    <section *ngIf="activePage === 'reports'">
+      <div class="stats">
+        <div class="stat-card">
+          <span>Total reports received</span>
+          <strong>{{ stats?.receivedByCity?.reduce ? totalReceived : 0 }}</strong>
+        </div>
+        <div class="stat-card">
+          <span>Pending reports</span>
+          <strong>{{ totalPending }}</strong>
+        </div>
+        <div class="stat-card">
+          <span>Handled reports</span>
+          <strong>{{ stats?.receivedByCity?.reduce ? totalHandled : 0 }}</strong>
+        </div>
+        <div class="stat-card">
+          <span>Average handling time</span>
+          <strong>{{ stats?.averageHandlingTimeHours || 0 }} h</strong>
+        </div>
+      </div>
+
+      <div class="table-card" *ngIf="stats">
+        <h2>Reports by city</h2>
+        <table>
+          <thead>
+            <tr><th>City</th><th>Received</th><th>Handled</th><th>Pending</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let city of stats.receivedByCity">
+              <td>{{ city._id }}</td>
+              <td>{{ city.received }}</td>
+              <td>{{ city.handled }}</td>
+              <td>{{ city.received - city.handled }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-card" *ngIf="stats">
+        <h2>Daily reports</h2>
+        <table>
+          <thead>
+            <tr><th>Date</th><th>Received</th><th>Handled</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let day of stats.receivedByDay">
+              <td>{{ day._id.year }}-{{ day._id.month }}-{{ day._id.day }}</td>
+              <td>{{ day.count }}</td>
+              <td>{{ getHandledCount(day) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="filters">
+        <select [(ngModel)]="filterStatus">
+          <option value="">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="reviewed">Reviewed</option>
+          <option value="dismissed">Dismissed</option>
+        </select>
+        <select [(ngModel)]="filterReason">
+          <option value="">All reasons</option>
+          <option value="spam">Spam</option>
+          <option value="scam">Scam</option>
+          <option value="hateful_content">Hateful content</option>
+          <option value="other">Other</option>
+        </select>
+        <input [(ngModel)]="filterCity" placeholder="City ID">
+        <button (click)="loadReports()">Apply filters</button>
+      </div>
+
+      <div class="table-card">
+        <div class="table-heading">
+          <h2>Reports</h2>
+          <button class="secondary" (click)="loadReports()">Refresh</button>
+        </div>
+        <p *ngIf="loading">Loading reports...</p>
+        <table *ngIf="!loading">
+          <thead>
+            <tr><th>Reason</th><th>City</th><th>Reporter</th><th>Status</th><th>Date</th><th>Action</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let report of reports">
+              <td>{{ report.reason }}</td>
+              <td>{{ report.post?.city?.name || '-' }}</td>
+              <td>{{ report.reporter?.name || '-' }}</td>
+              <td><span class="status">{{ report.status }}</span></td>
+              <td>{{ report.createdAt | date:'short' }}</td>
+              <td><button class="small" (click)="viewReport(report)">Review</button></td>
+            </tr>
+            <tr *ngIf="reports.length === 0">
+              <td colspan="6">No reports found.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="detail-card" *ngIf="activePage === 'detail' && selectedReport">
+      <button class="secondary" (click)="showReports()">Back to reports</button>
+      <h2>Reported content</h2>
+      <p><strong>Reason:</strong> {{ selectedReport.reason }}</p>
+      <p><strong>Description:</strong> {{ selectedReport.description || 'No description' }}</p>
+      <p><strong>City:</strong> {{ selectedReport.post?.city?.name }}</p>
+      <p><strong>Zone:</strong> {{ selectedReport.post?.zone }}</p>
+      <div class="post-content">{{ selectedReport.post?.content }}</div>
+      <p><strong>Author:</strong> {{ selectedReport.post?.author?.name }}</p>
+      <p><strong>Reporter:</strong> {{ selectedReport.reporter?.name }}</p>
+      <hr>
+      <h2>Moderation decision</h2>
+      <label>Decision</label>
+      <select [(ngModel)]="decision">
+        <option value="dismiss">Dismiss report</option>
+        <option value="remove_post">Remove post</option>
+        <option value="warn_author">Warn author</option>
+        <option value="suspend_author" *ngIf="isAdmin">Suspend author</option>
+      </select>
+      <label>Written reason (required)</label>
+      <textarea [(ngModel)]="reason" rows="4" placeholder="Explain why this decision is being made..."></textarea>
+      <button (click)="applyDecision()">Submit decision</button>
+    </section>
+
+    <section class="table-card" *ngIf="activePage === 'audit'">
+      <h2>Moderation history</h2>
+      <table>
+        <thead><tr><th>Actor</th><th>Action</th><th>Reason</th><th>Date</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let log of auditLogs">
+            <td>{{ log.actor?.name }}</td>
+            <td>{{ log.action }}</td>
+            <td>{{ log.reason }}</td>
+            <td>{{ log.createdAt | date:'short' }}</td>
+          </tr>
+          <tr *ngIf="auditLogs.length === 0"><td colspan="4">No audit records found.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</div>
+
